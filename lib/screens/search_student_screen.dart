@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_theme.dart';
 import '../models/student.dart';
+import '../models/course.dart';
 import '../db/database_helper.dart';
 import 'add_student_screen.dart';
 import 'home_screen.dart';
@@ -22,6 +23,8 @@ class _SearchStudentScreenState extends State<SearchStudentScreen> {
 
   List<Student> _allStudents = [];
   List<Student> _searchResults = [];
+  Course? _activeCourse;
+  bool _onlyActiveCourse = true;
   bool _isLoading = true;
 
   @override
@@ -40,12 +43,17 @@ class _SearchStudentScreenState extends State<SearchStudentScreen> {
   // 100% Dynamic from Firebase Firestore
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
-    final students = await _dbHelper.getAllStudents();
+    final results = await Future.wait([
+      _dbHelper.getAllStudents(),
+      _dbHelper.getActiveCourse(),
+    ]);
+    final students = results[0] as List<Student>;
+    final activeCourse = results[1] as Course?;
 
     if (mounted) {
       setState(() {
         _allStudents = students;
-        _searchResults = students;
+        _activeCourse = activeCourse;
         _isLoading = false;
         _performSearch();
       });
@@ -55,11 +63,15 @@ class _SearchStudentScreenState extends State<SearchStudentScreen> {
   void _performSearch() {
     final query = _searchController.text.trim().toLowerCase();
 
+    final baseList = (_onlyActiveCourse && _activeCourse != null)
+        ? _allStudents.where((s) => s.matchesCourse(_activeCourse)).toList()
+        : _allStudents;
+
     setState(() {
       if (query.isEmpty) {
-        _searchResults = _allStudents;
+        _searchResults = baseList;
       } else {
-        _searchResults = _allStudents.where((s) {
+        _searchResults = baseList.where((s) {
           final fullName = '${s.name} ${s.surname} ${s.fatherName} ${s.motherName}'.toLowerCase();
           return fullName.contains(query) ||
               s.mobile.contains(query) ||
@@ -143,10 +155,61 @@ class _SearchStudentScreenState extends State<SearchStudentScreen> {
 
                       const SizedBox(height: 12),
 
-                      // Results Count (e.g. "1 نتيجة")
+                      // Results Count + Active Course Toggle
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
+                          if (_activeCourse != null)
+                            InkWell(
+                              onTap: () {
+                                _onlyActiveCourse = !_onlyActiveCourse;
+                                _performSearch();
+                              },
+                              borderRadius: BorderRadius.circular(20),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: _onlyActiveCourse
+                                      ? const Color(0xFFD7F5F0)
+                                      : Colors.grey.shade200,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: _onlyActiveCourse
+                                        ? const Color(0xFF00796B)
+                                        : Colors.grey.shade400,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      _onlyActiveCourse
+                                          ? Icons.school_rounded
+                                          : Icons.all_inclusive_rounded,
+                                      size: 14,
+                                      color: _onlyActiveCourse
+                                          ? const Color(0xFF00796B)
+                                          : AppColors.textMuted,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      _onlyActiveCourse
+                                          ? 'الدورة: ${_activeCourse!.name}'
+                                          : 'كل الدورات',
+                                      style: GoogleFonts.cairo(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.bold,
+                                        color: _onlyActiveCourse
+                                            ? const Color(0xFF00796B)
+                                            : AppColors.textDark,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          else
+                            const SizedBox.shrink(),
                           Text(
                             '${_searchResults.length} نتيجة',
                             style: GoogleFonts.cairo(

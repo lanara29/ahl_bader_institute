@@ -269,7 +269,8 @@ class DatabaseHelper {
 
   Future<List<Student>> getStudentsByCourse(dynamic courseId) async {
     final all = await getAllStudents();
-    return all.where((s) => s.courseId.toString() == courseId.toString()).toList();
+    final target = courseId?.toString();
+    return all.where((s) => s.matchesCourseIdOrName(target)).toList();
   }
 
   Future<int> getStudentCountForCourse(dynamic courseId) async {
@@ -329,14 +330,16 @@ class DatabaseHelper {
     final startPrefix = '$year-$monthStr-01';
     final endPrefix = '$year-$monthStr-31';
 
+    // الاستعلام بحسب course_id فقط ثم التصفية محلياً لتفادي الحاجة لإنشاء Composite Index في Firestore
     final snapshot = await _attendanceCol
         .where('course_id', isEqualTo: courseId)
-        .where('date', isGreaterThanOrEqualTo: startPrefix)
-        .where('date', isLessThanOrEqualTo: endPrefix)
         .get();
 
     final list = snapshot.docs
         .map((doc) => TeacherAttendance.fromMap(doc.data(), doc.id))
+        .where((a) =>
+            a.date.compareTo(startPrefix) >= 0 &&
+            a.date.compareTo(endPrefix) <= 0)
         .toList();
     list.sort((a, b) => a.date.compareTo(b.date));
     return list;

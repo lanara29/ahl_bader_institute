@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_theme.dart';
 import '../services/auth_service.dart';
@@ -29,37 +30,57 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  String _mapAuthError(FirebaseAuthException e) {
+    switch (e.code) {
+      case 'user-not-found':
+        return 'لا يوجد حساب مسجل بهذا البريد الإلكتروني.';
+      case 'wrong-password':
+      case 'invalid-credential':
+        return 'البريد الإلكتروني أو كلمة المرور غير صحيحة.';
+      case 'invalid-email':
+        return 'صيغة البريد الإلكتروني غير صحيحة.';
+      case 'user-disabled':
+        return 'تم تعطيل هذا الحساب، يرجى مراجعة الإدارة.';
+      case 'too-many-requests':
+        return 'تم تجاوز عدد المحاولات المسموح به، يرجى المحاولة لاحقاً.';
+      case 'network-request-failed':
+        return 'تعذر الاتصال بالإنترنت، يرجى التحقق من الشبكة.';
+      default:
+        return 'تعذر تسجيل الدخول: ${e.message ?? e.code}';
+    }
+  }
+
   void _handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
 
     try {
-      final success = await _authService.signInWithEmail(
+      await _authService.signInWithEmail(
         email: _usernameController.text.trim(),
         password: _passwordController.text.trim(),
       );
 
       if (mounted) {
-        if (success) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('تم تسجيل الدخول بنجاح!'),
-              backgroundColor: AppColors.primaryTeal,
-            ),
-          );
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(builder: (_) => const SelectCourseScreen()),
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: const Text('اسم المستخدم أو كلمة المرور غير صحيحة.'),
-              backgroundColor: Colors.red.shade700,
-            ),
-          );
-        }
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تم تسجيل الدخول بنجاح!'),
+            backgroundColor: AppColors.primaryTeal,
+          ),
+        );
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (_) => const SelectCourseScreen()),
+        );
+      }
+    } on FirebaseAuthException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(_mapAuthError(e)),
+            backgroundColor: Colors.red.shade700,
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -75,6 +96,141 @@ class _LoginScreenState extends State<LoginScreen> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  void _showForgotPasswordDialog() {
+    final messenger = ScaffoldMessenger.of(context);
+    final resetEmailController = TextEditingController(
+      text: _usernameController.text.trim(),
+    );
+    final resetFormKey = GlobalKey<FormState>();
+    bool isSending = false;
+
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return Directionality(
+            textDirection: TextDirection.rtl,
+            child: AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              title: Text(
+                'استعادة كلمة المرور',
+                style: GoogleFonts.cairo(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.primaryTeal,
+                ),
+              ),
+              content: Form(
+                key: resetFormKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'أدخل بريدك الإلكتروني المسجل في النظام وسنرسل لك رابطاً لإعادة تعيين كلمة المرور.',
+                      style: GoogleFonts.cairo(
+                        fontSize: 12.5,
+                        color: AppColors.textMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextFormField(
+                      controller: resetEmailController,
+                      keyboardType: TextInputType.emailAddress,
+                      textDirection: TextDirection.ltr,
+                      decoration: _inputDecoration(hintText: 'example@gmail.com'),
+                      validator: (val) {
+                        final v = val?.trim() ?? '';
+                        if (v.isEmpty || !v.contains('@')) {
+                          return 'يرجى إدخال بريد إلكتروني صحيح';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: isSending ? null : () => Navigator.pop(ctx),
+                  child: Text(
+                    'إلغاء',
+                    style: GoogleFonts.cairo(color: AppColors.textMuted),
+                  ),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF00796B),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  onPressed: isSending
+                      ? null
+                      : () async {
+                          if (!resetFormKey.currentState!.validate()) return;
+                          setDialogState(() => isSending = true);
+                          try {
+                            await _authService.sendPasswordResetEmail(
+                              resetEmailController.text.trim(),
+                            );
+                            if (ctx.mounted) Navigator.pop(ctx);
+                            messenger.showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني.',
+                                ),
+                                backgroundColor: AppColors.primaryTeal,
+                              ),
+                            );
+                          } on FirebaseAuthException catch (e) {
+                            if (ctx.mounted) {
+                              setDialogState(() => isSending = false);
+                            }
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text(_mapAuthError(e)),
+                                backgroundColor: Colors.red.shade700,
+                              ),
+                            );
+                          } catch (e) {
+                            if (ctx.mounted) {
+                              setDialogState(() => isSending = false);
+                            }
+                            messenger.showSnackBar(
+                              SnackBar(
+                                content: Text('تعذر إرسال الرابط: $e'),
+                                backgroundColor: Colors.red.shade700,
+                              ),
+                            );
+                          }
+                        },
+                  child: isSending
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            color: Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : Text(
+                          'إرسال الرابط',
+                          style: GoogleFonts.cairo(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
   }
 
   @override
@@ -298,19 +454,25 @@ class _LoginScreenState extends State<LoginScreen> {
 
             const SizedBox(height: 20),
 
-            // Field 1: Username
-            _buildFieldLabel('اسم المستخدم', Icons.person),
+            // Field 1: Email
+            _buildFieldLabel('البريد الإلكتروني', Icons.email_outlined),
             const SizedBox(height: 6),
             TextFormField(
               controller: _usernameController,
-              textAlign: TextAlign.right,
+              keyboardType: TextInputType.emailAddress,
+              textDirection: TextDirection.ltr,
+              textAlign: TextAlign.left,
               style: GoogleFonts.cairo(fontSize: 14, color: AppColors.textDark),
               decoration: _inputDecoration(
-                hintText: 'ادخل اسم المستخدم',
+                hintText: 'example@gmail.com',
               ),
               validator: (val) {
-                if (val == null || val.trim().isEmpty) {
-                  return 'يرجى إدخال اسم المستخدم';
+                final v = val?.trim() ?? '';
+                if (v.isEmpty) {
+                  return 'يرجى إدخال البريد الإلكتروني';
+                }
+                if (!v.contains('@') || !v.contains('.')) {
+                  return 'يرجى إدخال بريد إلكتروني صحيح';
                 }
                 return null;
               },
@@ -423,7 +585,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
             const SizedBox(height: 16),
 
-            // Forgot password & Demo Credentials
+            // Forgot password
             Center(
               child: Wrap(
                 crossAxisAlignment: WrapCrossAlignment.center,
@@ -436,15 +598,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                   InkWell(
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('الرجاء مراجعة إدارة المعهد لإعادة تعيين كلمة المرور'),
-                        ),
-                      );
-                    },
+                    onTap: _showForgotPasswordDialog,
                     child: Text(
-                      'تواصل مع المدير',
+                      'إعادة تعيين كلمة المرور',
                       style: GoogleFonts.cairo(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -453,18 +609,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                   ),
                 ],
-              ),
-            ),
-
-            const SizedBox(height: 4),
-
-            Center(
-              child: Text(
-                'للتجربة: admin / 1234',
-                style: GoogleFonts.cairo(
-                  fontSize: 11,
-                  color: AppColors.inputHint,
-                ),
               ),
             ),
           ],
