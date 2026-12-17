@@ -36,10 +36,12 @@ class _TeachersScreenState extends State<TeachersScreen> {
     super.dispose();
   }
 
-  // 100% Dynamic from Firebase Firestore
-  Future<void> _loadTeachers() async {
-    setState(() => _isLoading = true);
-    final list = await _dbHelper.getTeachers();
+  // 100% Dynamic from Firebase Firestore (cached in DatabaseHelper)
+  Future<void> _loadTeachers({bool forceRefresh = false}) async {
+    if (forceRefresh || _allTeachers.isEmpty) {
+      setState(() => _isLoading = true);
+    }
+    final list = await _dbHelper.getTeachers(forceRefresh: forceRefresh);
     if (mounted) {
       setState(() {
         _allTeachers = list;
@@ -154,7 +156,7 @@ class _TeachersScreenState extends State<TeachersScreen> {
                                   )
                                 : RefreshIndicator(
                                     color: AppColors.primaryTeal,
-                                    onRefresh: _loadTeachers,
+                                    onRefresh: () => _loadTeachers(forceRefresh: true),
                                     child: ListView.builder(
                                       physics: const BouncingScrollPhysics(),
                                       itemCount: _filteredTeachers.length,

@@ -12,6 +12,7 @@ import 'circles_screen.dart';
 import '../models/course.dart';
 import 'courses/select_course_screen.dart';
 import 'attendance/teacher_attendance_screen.dart';
+import 'finance/financial_reports_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -35,12 +36,17 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadStatistics();
   }
 
-  // 100% Dynamic count from Firebase Firestore
-  Future<void> _loadStatistics() async {
+  // 100% Dynamic count from Firebase Firestore (cached in DatabaseHelper)
+  Future<void> _loadStatistics({bool forceRefresh = false}) async {
     try {
-      final teachers = await _dbHelper.getTeachers();
-      final students = await _dbHelper.getAllStudents();
-      final activeCourse = await _dbHelper.getActiveCourse();
+      final results = await Future.wait([
+        _dbHelper.getTeachers(forceRefresh: forceRefresh),
+        _dbHelper.getAllStudents(forceRefresh: forceRefresh),
+        _dbHelper.getActiveCourse(forceRefresh: forceRefresh),
+      ]);
+      final teachers = results[0] as List<dynamic>;
+      final students = results[1] as List<dynamic>;
+      final activeCourse = results[2] as Course?;
       final courseStudents = activeCourse != null
           ? students.where((s) => s.matchesCourse(activeCourse)).length
           : students.length;
@@ -97,6 +103,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               onPressed: () async {
                 Navigator.pop(ctx);
+                _dbHelper.clearCache();
                 await FirebaseAuth.instance.signOut();
                 if (mounted) {
                   Navigator.pushReplacement(
@@ -129,7 +136,7 @@ class _HomeScreenState extends State<HomeScreen> {
           top: false,
           child: RefreshIndicator(
             color: AppColors.primaryTeal,
-            onRefresh: _loadStatistics,
+            onRefresh: () => _loadStatistics(forceRefresh: true),
             child: SingleChildScrollView(
               physics: const AlwaysScrollableScrollPhysics(
                 parent: BouncingScrollPhysics(),
@@ -629,7 +636,97 @@ class _HomeScreenState extends State<HomeScreen> {
 
         // تفقد وحضور الآنسات (Attendance Banner Card)
         _buildAttendanceBannerCard(),
+
+        const SizedBox(height: 12),
+
+        // التقارير المالية (Financial Reports Banner Card)
+        _buildFinanceBannerCard(),
       ],
+    );
+  }
+
+  Widget _buildFinanceBannerCard() {
+    return InkWell(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const FinancialReportsScreen()),
+        ).then((_) => _loadStatistics());
+      },
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [
+              Color(0xFFC89336),
+              Color(0xFFA67521),
+            ],
+            begin: Alignment.centerRight,
+            end: Alignment.centerLeft,
+          ),
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFFC89336).withValues(alpha: 0.25),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.45),
+                  width: 1.2,
+                ),
+              ),
+              child: const Icon(
+                Icons.account_balance_wallet_rounded,
+                color: Colors.white,
+                size: 24,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'التقارير المالية',
+                    style: GoogleFonts.cairo(
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  Text(
+                    'ملخص الصندوق، المتبقي، وتحصيل رسوم الطلاب',
+                    style: GoogleFonts.cairo(
+                      fontSize: 11,
+                      color: Colors.white.withValues(alpha: 0.9),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.arrow_forward_ios_rounded,
+              color: Colors.white70,
+              size: 16,
+            ),
+          ],
+        ),
+      ),
     );
   }
 

@@ -44,13 +44,21 @@ class _StudentsScreenState extends State<StudentsScreen> {
     super.dispose();
   }
 
-  // 100% Dynamic from Firebase Firestore
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-    final studentsList = await _dbHelper.getAllStudents();
-    final teachersList = await _dbHelper.getTeachers();
-    final coursesList = await _dbHelper.getCourses();
-    final activeCourse = await _dbHelper.getActiveCourse();
+  // 100% Dynamic from Firebase Firestore (cached in DatabaseHelper)
+  Future<void> _loadData({bool forceRefresh = false}) async {
+    if (forceRefresh || _allStudents.isEmpty) {
+      setState(() => _isLoading = true);
+    }
+    final results = await Future.wait([
+      _dbHelper.getAllStudents(forceRefresh: forceRefresh),
+      _dbHelper.getTeachers(forceRefresh: forceRefresh),
+      _dbHelper.getCourses(forceRefresh: forceRefresh),
+      _dbHelper.getActiveCourse(forceRefresh: forceRefresh),
+    ]);
+    final studentsList = results[0] as List<Student>;
+    final teachersList = results[1] as List<Teacher>;
+    final coursesList = results[2] as List<Course>;
+    final activeCourse = results[3] as Course?;
 
     if (mounted) {
       setState(() {

@@ -28,11 +28,17 @@ class _CoursesScreenState extends State<CoursesScreen> {
     _loadData();
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadData({bool forceRefresh = false}) async {
+    if (forceRefresh || _courses.isEmpty) {
+      setState(() => _isLoading = true);
+    }
     try {
-      final courses = await _dbHelper.getCourses();
-      final students = await _dbHelper.getAllStudents();
+      final results = await Future.wait([
+        _dbHelper.getCourses(forceRefresh: forceRefresh),
+        _dbHelper.getAllStudents(forceRefresh: forceRefresh),
+      ]);
+      final courses = results[0] as List<Course>;
+      final students = results[1] as List<Student>;
       if (mounted) {
         setState(() {
           _courses = courses;

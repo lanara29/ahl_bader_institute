@@ -101,7 +101,7 @@ class CircleCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'حلقة الآنسة ${teacher.name}',
+                          teacher.displayCircleTitle,
                           style: GoogleFonts.cairo(
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
@@ -109,6 +109,18 @@ class CircleCard extends StatelessWidget {
                           ),
                           overflow: TextOverflow.ellipsis,
                         ),
+                        if (teacher.circleName.trim().isNotEmpty) ...[
+                          const SizedBox(height: 1),
+                          Text(
+                            'الآنسة: ${teacher.name}',
+                            style: GoogleFonts.cairo(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textMuted,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
                         const SizedBox(height: 2),
                         Row(
                           children: [

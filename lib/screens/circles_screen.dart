@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../theme/app_theme.dart';
 import '../models/teacher.dart';
 import '../models/student.dart';
+import '../models/course.dart';
 import '../db/database_helper.dart';
 import 'add_student_screen.dart';
 import 'add_teacher_screen.dart';
@@ -28,6 +29,8 @@ class _CirclesScreenState extends State<CirclesScreen> {
 
   List<Teacher> _allTeachers = [];
   List<Student> _allStudents = [];
+  Course? _activeCourse;
+  bool _showAllCourses = false;
   bool _isLoading = true;
 
   final Map<String, bool> _expandedCircles = {};
@@ -46,15 +49,25 @@ class _CirclesScreenState extends State<CirclesScreen> {
     super.dispose();
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadData({bool forceRefresh = false}) async {
+    if (forceRefresh || (_allTeachers.isEmpty && _allStudents.isEmpty)) {
+      setState(() => _isLoading = true);
+    }
     try {
-      final teachers = await _dbHelper.getTeachers();
-      final students = await _dbHelper.getAllStudents();
+      final results = await Future.wait([
+        _dbHelper.getTeachers(forceRefresh: forceRefresh),
+        _dbHelper.getAllStudents(forceRefresh: forceRefresh),
+        _dbHelper.getActiveCourse(forceRefresh: forceRefresh),
+      ]);
+      final teachers = results[0] as List<Teacher>;
+      final students = results[1] as List<Student>;
+      final activeCourse = results[2] as Course?;
+
       if (mounted) {
         setState(() {
           _allTeachers = teachers;
           _allStudents = students;
+          _activeCourse = activeCourse;
           _isLoading = false;
         });
       }
@@ -71,13 +84,20 @@ class _CirclesScreenState extends State<CirclesScreen> {
     }
   }
 
+  List<Student> get _visibleStudents {
+    if (_activeCourse == null || _showAllCourses) {
+      return _allStudents;
+    }
+    return _allStudents.where((s) => s.matchesCourse(_activeCourse)).toList();
+  }
+
   Map<String, List<Student>> _groupStudentsByTeacher() {
     final Map<String, List<Student>> grouped = {};
     for (final teacher in _allTeachers) {
       final key = (teacher.id ?? '').toString();
       grouped[key] = [];
     }
-    for (final student in _allStudents) {
+    for (final student in _visibleStudents) {
       final tId = (student.teacherId ?? '').toString();
       if (grouped.containsKey(tId)) {
         grouped[tId]!.add(student);
@@ -88,7 +108,7 @@ class _CirclesScreenState extends State<CirclesScreen> {
 
   List<Student> _getUnassignedStudents() {
     final validTeacherIds = _allTeachers.map((t) => (t.id ?? '').toString()).toSet();
-    return _allStudents.where((s) {
+    return _visibleStudents.where((s) {
       final tId = (s.teacherId ?? '').toString();
       return tId.isEmpty || tId == '0' || !validTeacherIds.contains(tId);
     }).toList();
@@ -100,6 +120,7 @@ class _CirclesScreenState extends State<CirclesScreen> {
 
     return _allTeachers.where((t) {
       final matchTeacher = t.name.toLowerCase().contains(query) ||
+          t.circleName.toLowerCase().contains(query) ||
           t.phone.contains(query) ||
           t.ageRange.toLowerCase().contains(query);
 
@@ -165,16 +186,20 @@ class _CirclesScreenState extends State<CirclesScreen> {
                     ? const Center(child: CircularProgressIndicator(color: AppColors.primaryTeal))
                     : RefreshIndicator(
                         color: AppColors.primaryTeal,
-                        onRefresh: _loadData,
+                        onRefresh: () => _loadData(forceRefresh: true),
                         child: ListView(
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
                           children: [
                             CircleStatsRow(
                               totalTeachers: _allTeachers.length,
-                              totalStudents: _allStudents.length,
-                              assignedStudents: _allStudents.length - unassigned.length,
+                              totalStudents: _visibleStudents.length,
+                              assignedStudents: _visibleStudents.length - unassigned.length,
                               unassignedCount: unassigned.length,
                             ),
+                            if (_activeCourse != null) ...[
+                              const SizedBox(height: 10),
+                              _buildCourseFilterToggle(),
+                            ],
                             const SizedBox(height: 14),
                             _buildSearchBar(),
                             const SizedBox(height: 12),
@@ -225,15 +250,15 @@ class _CirclesScreenState extends State<CirclesScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: AppColors.primaryTeal,
-        icon: const Icon(Icons.person_add_rounded, color: Colors.white),
+        icon: const Icon(Icons.menu_book_rounded, color: Colors.white),
         label: Text(
-          'إضافة آنسة / حلقة',
+          'إضافة حلقة',
           style: GoogleFonts.cairo(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         onPressed: () {
           Navigator.push(
             context,
-            MaterialPageRoute(builder: (_) => const AddTeacherScreen()),
+            MaterialPageRoute(builder: (_) => const AddTeacherScreen(isCircleMode: true)),
           ).then((_) => _loadData());
         },
       ),
@@ -292,7 +317,9 @@ class _CirclesScreenState extends State<CirclesScreen> {
                     style: GoogleFonts.cairo(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.white),
                   ),
                   Text(
-                    'توزيع ومتابعة طلاب الحلقات مع الآنسات',
+                    _activeCourse != null && !_showAllCourses
+                        ? 'دورة: ${_activeCourse!.name}'
+                        : 'توزيع ومتابعة طلاب الحلقات مع الآنسات',
                     style: GoogleFonts.cairo(fontSize: 11, color: const Color(0xFFE8C882)),
                   ),
                 ],
@@ -443,6 +470,56 @@ class _CirclesScreenState extends State<CirclesScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildCourseFilterToggle() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.school_outlined,
+            size: 16,
+            color: _showAllCourses ? AppColors.textMuted : AppColors.primaryTeal,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _showAllCourses
+                  ? 'عرض طلاب جميع الدورات (${_allStudents.length})'
+                  : 'طلاب الدورة: ${_activeCourse?.name ?? ""} (${_visibleStudents.length})',
+              style: GoogleFonts.cairo(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textDark,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          TextButton(
+            onPressed: () => setState(() => _showAllCourses = !_showAllCourses),
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: Text(
+              _showAllCourses ? 'الدورة الحالية فقط' : 'عرض الكل',
+              style: GoogleFonts.cairo(
+                fontSize: 11.5,
+                fontWeight: FontWeight.bold,
+                color: AppColors.primaryTeal,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

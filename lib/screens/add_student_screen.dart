@@ -843,16 +843,18 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
             Expanded(
               child: _buildFormField(
                 controller: _fatherNameController,
-                label: 'الأب',
+                label: 'الأب *',
                 hint: 'اسم الأب',
+                isRequired: true,
               ),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: _buildFormField(
                 controller: _motherNameController,
-                label: 'الأم',
+                label: 'الأم *',
                 hint: 'اسم الأم',
+                isRequired: true,
               ),
             ),
           ],
@@ -933,8 +935,9 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
         // Address
         _buildFormField(
           controller: _addressController,
-          label: 'العنوان',
+          label: 'العنوان *',
           hint: 'الحي والشارع',
+          isRequired: true,
         ),
       ],
     );
@@ -949,9 +952,10 @@ class _AddStudentScreenState extends State<AddStudentScreen> {
       children: [
         _buildFormField(
           controller: _mobileController,
-          label: 'الموبايل',
+          label: 'الموبايل *',
           hint: '09xxxxxxxx',
           isPhone: true,
+          isRequired: true,
         ),
         const SizedBox(height: 12),
         _buildFormField(

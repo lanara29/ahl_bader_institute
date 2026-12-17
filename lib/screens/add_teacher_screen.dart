@@ -9,8 +9,13 @@ import 'teachers_screen.dart';
 
 class AddTeacherScreen extends StatefulWidget {
   final Teacher? teacher;
+  final bool isCircleMode;
 
-  const AddTeacherScreen({super.key, this.teacher});
+  const AddTeacherScreen({
+    super.key,
+    this.teacher,
+    this.isCircleMode = false,
+  });
 
   @override
   State<AddTeacherScreen> createState() => _AddTeacherScreenState();
@@ -20,6 +25,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen> {
   final _formKey = GlobalKey<FormState>();
   final DatabaseHelper _dbHelper = DatabaseHelper();
 
+  final TextEditingController _circleNameController = TextEditingController();
   final TextEditingController _nameController = TextEditingController();
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _ageRangeController = TextEditingController();
@@ -33,6 +39,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen> {
     super.initState();
     if (widget.teacher != null) {
       final t = widget.teacher!;
+      _circleNameController.text = t.circleName;
       _nameController.text = t.name;
       _phoneController.text = t.phone;
       _ageRangeController.text = t.ageRange;
@@ -47,6 +54,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen> {
 
   @override
   void dispose() {
+    _circleNameController.dispose();
     _nameController.dispose();
     _phoneController.dispose();
     _ageRangeController.dispose();
@@ -95,6 +103,7 @@ class _AddTeacherScreenState extends State<AddTeacherScreen> {
       final teacher = Teacher(
         id: widget.teacher?.id,
         name: _nameController.text.trim(),
+        circleName: _circleNameController.text.trim(),
         phone: _phoneController.text.trim(),
         ageRange: _ageRangeController.text.trim(),
         joinDate: _joinDateController.text.trim(),
@@ -179,7 +188,9 @@ class _AddTeacherScreenState extends State<AddTeacherScreen> {
                                     child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
                                   )
                                 : Text(
-                                    isEditing ? 'حفظ التعديلات' : 'إضافة الآنسة',
+                                    isEditing
+                                        ? 'حفظ التعديلات'
+                                        : (widget.isCircleMode ? 'إضافة الحلقة' : 'إضافة الآنسة'),
                                     style: GoogleFonts.cairo(
                                       fontSize: 16,
                                       fontWeight: FontWeight.bold,
@@ -218,7 +229,9 @@ class _AddTeacherScreenState extends State<AddTeacherScreen> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
-            isEditing ? 'تعديل بيانات الآنسة' : 'إضافة آنسة',
+            isEditing
+                ? (widget.isCircleMode ? 'تعديل بيانات الحلقة' : 'تعديل بيانات الآنسة')
+                : (widget.isCircleMode ? 'إضافة حلقة جديدة' : 'إضافة آنسة'),
             style: GoogleFonts.cairo(
               fontSize: 18,
               fontWeight: FontWeight.bold,
@@ -255,10 +268,10 @@ class _AddTeacherScreenState extends State<AddTeacherScreen> {
           // Header with Teacher Icon
           Row(
             children: [
-              const Text('👩‍🏫', style: TextStyle(fontSize: 18)),
+              Text(widget.isCircleMode ? '📖' : '👩‍🏫', style: const TextStyle(fontSize: 18)),
               const SizedBox(width: 8),
               Text(
-                'بيانات الآنسة',
+                widget.isCircleMode ? 'بيانات الحلقة والآنسة' : 'بيانات الآنسة',
                 style: GoogleFonts.cairo(
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
@@ -270,10 +283,19 @@ class _AddTeacherScreenState extends State<AddTeacherScreen> {
 
           const SizedBox(height: 16),
 
+          // Field 0: Circle Name (Optional)
+          _buildFormField(
+            controller: _circleNameController,
+            label: 'اسم الحلقة (اختياري)',
+            hint: 'مثال: حلقة النور (يُكتفى باسم الآنسة إن تُرك فارغاً)',
+          ),
+
+          const SizedBox(height: 14),
+
           // Field 1: Name
           _buildFormField(
             controller: _nameController,
-            label: 'الاسم *',
+            label: widget.isCircleMode ? 'اسم الآنسة المستلمة للحلقة *' : 'الاسم *',
             hint: 'اسم الآنسة كاملاً',
             isRequired: true,
           ),

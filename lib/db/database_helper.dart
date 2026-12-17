@@ -11,6 +11,25 @@ class DatabaseHelper {
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
+  // --- In-Memory Cache & In-Flight Request Deduplication ---
+  List<Teacher>? _cachedTeachers;
+  List<Student>? _cachedStudents;
+  List<Course>? _cachedCourses;
+
+  Future<List<Teacher>>? _teachersInFlight;
+  Future<List<Student>>? _studentsInFlight;
+  Future<List<Course>>? _coursesInFlight;
+
+  void invalidateTeachersCache() => _cachedTeachers = null;
+  void invalidateStudentsCache() => _cachedStudents = null;
+  void invalidateCoursesCache() => _cachedCourses = null;
+
+  void clearCache() {
+    _cachedTeachers = null;
+    _cachedStudents = null;
+    _cachedCourses = null;
+  }
+
   CollectionReference<Map<String, dynamic>> get _teachersCol =>
       _firestore.collection('teachers');
 
@@ -32,18 +51,32 @@ class DatabaseHelper {
 
     if (teacher.id != null && teacher.id.toString().isNotEmpty) {
       await _teachersCol.doc(teacher.id.toString()).set(map);
+      invalidateTeachersCache();
       return teacher.id;
     } else {
       final docRef = await _teachersCol.add(map);
+      invalidateTeachersCache();
       return docRef.id;
     }
   }
 
-  Future<List<Teacher>> getTeachers() async {
-    final snapshot = await _teachersCol.get();
-    return snapshot.docs.map((doc) {
-      return Teacher.fromMap(doc.data(), doc.id);
-    }).toList();
+  Future<List<Teacher>> getTeachers({bool forceRefresh = false}) async {
+    if (!forceRefresh && _cachedTeachers != null) {
+      return List<Teacher>.from(_cachedTeachers!);
+    }
+    if (!forceRefresh && _teachersInFlight != null) {
+      return _teachersInFlight!;
+    }
+
+    _teachersInFlight = _teachersCol.get().then((snapshot) {
+      final list = snapshot.docs.map((doc) {
+        return Teacher.fromMap(doc.data(), doc.id);
+      }).toList();
+      _cachedTeachers = list;
+      return List<Teacher>.from(list);
+    }).whenComplete(() => _teachersInFlight = null);
+
+    return _teachersInFlight!;
   }
 
   Stream<List<Teacher>> streamTeachers() {
@@ -60,6 +93,7 @@ class DatabaseHelper {
     map.remove('id');
     map['updated_at'] = FieldValue.serverTimestamp();
     await _teachersCol.doc(teacher.id.toString()).update(map);
+    invalidateTeachersCache();
   }
 
   Future<void> deleteTeacher(dynamic id) async {
@@ -85,6 +119,8 @@ class DatabaseHelper {
       });
     }
     await batch.commit();
+    invalidateTeachersCache();
+    invalidateStudentsCache();
   }
 
   // --- Student Operations (Firebase Firestore - 100% Dynamic) ---
@@ -96,18 +132,32 @@ class DatabaseHelper {
 
     if (student.id != null && student.id.toString().isNotEmpty) {
       await _studentsCol.doc(student.id.toString()).set(map);
+      invalidateStudentsCache();
       return student.id;
     } else {
       final docRef = await _studentsCol.add(map);
+      invalidateStudentsCache();
       return docRef.id;
     }
   }
 
-  Future<List<Student>> getAllStudents() async {
-    final snapshot = await _studentsCol.get();
-    return snapshot.docs.map((doc) {
-      return Student.fromMap(doc.data(), doc.id);
-    }).toList();
+  Future<List<Student>> getAllStudents({bool forceRefresh = false}) async {
+    if (!forceRefresh && _cachedStudents != null) {
+      return List<Student>.from(_cachedStudents!);
+    }
+    if (!forceRefresh && _studentsInFlight != null) {
+      return _studentsInFlight!;
+    }
+
+    _studentsInFlight = _studentsCol.get().then((snapshot) {
+      final list = snapshot.docs.map((doc) {
+        return Student.fromMap(doc.data(), doc.id);
+      }).toList();
+      _cachedStudents = list;
+      return List<Student>.from(list);
+    }).whenComplete(() => _studentsInFlight = null);
+
+    return _studentsInFlight!;
   }
 
   Stream<List<Student>> streamStudents() {
@@ -119,11 +169,7 @@ class DatabaseHelper {
   }
 
   Future<List<Student>> getStudentsByTeacher(dynamic teacherId) async {
-    final snapshot = await _studentsCol.get();
-    final allStudents = snapshot.docs.map((doc) {
-      return Student.fromMap(doc.data(), doc.id);
-    }).toList();
-
+    final allStudents = await getAllStudents();
     return allStudents.where((s) {
       return s.teacherId.toString() == teacherId.toString();
     }).toList();
@@ -135,11 +181,13 @@ class DatabaseHelper {
     map.remove('id');
     map['updated_at'] = FieldValue.serverTimestamp();
     await _studentsCol.doc(student.id.toString()).update(map);
+    invalidateStudentsCache();
   }
 
   Future<void> deleteStudent(dynamic id) async {
     if (id == null) return;
     await _studentsCol.doc(id.toString()).delete();
+    invalidateStudentsCache();
   }
 
   Future<int> getStudentCountForTeacher(dynamic teacherId) async {
@@ -158,6 +206,7 @@ class DatabaseHelper {
       'teacher_name': teacherName,
       'updated_at': FieldValue.serverTimestamp(),
     });
+    invalidateStudentsCache();
   }
 
   // --- Course Operations (Firebase Firestore - 100% Dynamic) ---
@@ -174,18 +223,32 @@ class DatabaseHelper {
 
     if (course.id != null && course.id.toString().isNotEmpty) {
       await _coursesCol.doc(course.id.toString()).set(map);
+      invalidateCoursesCache();
       return course.id;
     } else {
       final docRef = await _coursesCol.add(map);
+      invalidateCoursesCache();
       return docRef.id;
     }
   }
 
-  Future<List<Course>> getCourses() async {
-    final snapshot = await _coursesCol.orderBy('year', descending: true).get();
-    return snapshot.docs.map((doc) {
-      return Course.fromMap(doc.data(), doc.id);
-    }).toList();
+  Future<List<Course>> getCourses({bool forceRefresh = false}) async {
+    if (!forceRefresh && _cachedCourses != null) {
+      return List<Course>.from(_cachedCourses!);
+    }
+    if (!forceRefresh && _coursesInFlight != null) {
+      return _coursesInFlight!;
+    }
+
+    _coursesInFlight = _coursesCol.orderBy('year', descending: true).get().then((snapshot) {
+      final list = snapshot.docs.map((doc) {
+        return Course.fromMap(doc.data(), doc.id);
+      }).toList();
+      _cachedCourses = list;
+      return List<Course>.from(list);
+    }).whenComplete(() => _coursesInFlight = null);
+
+    return _coursesInFlight!;
   }
 
   Stream<List<Course>> streamCourses() {
@@ -196,15 +259,13 @@ class DatabaseHelper {
     });
   }
 
-  Future<Course?> getActiveCourse() async {
-    final snapshot = await _coursesCol.where('is_active', isEqualTo: true).limit(1).get();
-    if (snapshot.docs.isNotEmpty) {
-      return Course.fromMap(snapshot.docs.first.data(), snapshot.docs.first.id);
+  Future<Course?> getActiveCourse({bool forceRefresh = false}) async {
+    final all = await getCourses(forceRefresh: forceRefresh);
+    if (all.isEmpty) return null;
+    for (final c in all) {
+      if (c.isActive) return c;
     }
-    // If no course explicitly marked active, return the newest one if exists
-    final all = await getCourses();
-    if (all.isNotEmpty) return all.first;
-    return null;
+    return all.first;
   }
 
   Future<void> setActiveCourse(dynamic courseId) async {
@@ -220,6 +281,7 @@ class DatabaseHelper {
       });
     }
     await batch.commit();
+    invalidateCoursesCache();
   }
 
   Future<void> _deactivateAllCourses() async {
@@ -229,6 +291,7 @@ class DatabaseHelper {
       batch.update(doc.reference, {'is_active': false});
     }
     await batch.commit();
+    invalidateCoursesCache();
   }
 
   Future<void> updateCourse(Course course) async {
@@ -240,6 +303,7 @@ class DatabaseHelper {
     map.remove('id');
     map['updated_at'] = FieldValue.serverTimestamp();
     await _coursesCol.doc(course.id.toString()).update(map);
+    invalidateCoursesCache();
   }
 
   Future<void> deleteCourse(dynamic id) async {
@@ -265,11 +329,14 @@ class DatabaseHelper {
       });
     }
     await batch.commit();
+    invalidateCoursesCache();
+    invalidateStudentsCache();
   }
 
   Future<List<Student>> getStudentsByCourse(dynamic courseId) async {
     final all = await getAllStudents();
-    return all.where((s) => s.courseId.toString() == courseId.toString()).toList();
+    final target = courseId?.toString();
+    return all.where((s) => s.matchesCourseIdOrName(target)).toList();
   }
 
   Future<int> getStudentCountForCourse(dynamic courseId) async {
@@ -329,14 +396,16 @@ class DatabaseHelper {
     final startPrefix = '$year-$monthStr-01';
     final endPrefix = '$year-$monthStr-31';
 
+    // الاستعلام بحسب course_id فقط ثم التصفية محلياً لتفادي الحاجة لإنشاء Composite Index في Firestore
     final snapshot = await _attendanceCol
         .where('course_id', isEqualTo: courseId)
-        .where('date', isGreaterThanOrEqualTo: startPrefix)
-        .where('date', isLessThanOrEqualTo: endPrefix)
         .get();
 
     final list = snapshot.docs
         .map((doc) => TeacherAttendance.fromMap(doc.data(), doc.id))
+        .where((a) =>
+            a.date.compareTo(startPrefix) >= 0 &&
+            a.date.compareTo(endPrefix) <= 0)
         .toList();
     list.sort((a, b) => a.date.compareTo(b.date));
     return list;
