@@ -1,6 +1,7 @@
 class Teacher {
   final dynamic id;
   final String name;
+  final String circleName;
   final String ageRange;
   final String phone;
   final String joinDate;
@@ -9,15 +10,20 @@ class Teacher {
   Teacher({
     this.id,
     required this.name,
+    this.circleName = '',
     required this.ageRange,
     required this.phone,
     required this.joinDate,
     this.notes = '',
   });
 
+  String get displayCircleTitle =>
+      circleName.trim().isNotEmpty ? circleName.trim() : 'حلقة الآنسة $name';
+
   Map<String, dynamic> toMap() {
     final map = <String, dynamic>{
       'name': name,
+      'circle_name': circleName,
       'age_range': ageRange,
       'subject': ageRange,
       'phone': phone,
@@ -34,6 +40,7 @@ class Teacher {
     return Teacher(
       id: docId ?? map['id'],
       name: map['name'] as String? ?? '',
+      circleName: map['circle_name'] as String? ?? '',
       ageRange: (map['age_range'] ?? map['subject']) as String? ?? '',
       phone: map['phone'] as String? ?? '',
       joinDate: (map['join_date'] as String?)?.isNotEmpty == true
@@ -46,6 +53,7 @@ class Teacher {
   Teacher copyWith({
     dynamic id,
     String? name,
+    String? circleName,
     String? ageRange,
     String? phone,
     String? joinDate,
@@ -54,6 +62,7 @@ class Teacher {
     return Teacher(
       id: id ?? this.id,
       name: name ?? this.name,
+      circleName: circleName ?? this.circleName,
       ageRange: ageRange ?? this.ageRange,
       phone: phone ?? this.phone,
       joinDate: joinDate ?? this.joinDate,

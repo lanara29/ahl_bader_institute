@@ -49,13 +49,15 @@ class _CirclesScreenState extends State<CirclesScreen> {
     super.dispose();
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadData({bool forceRefresh = false}) async {
+    if (forceRefresh || (_allTeachers.isEmpty && _allStudents.isEmpty)) {
+      setState(() => _isLoading = true);
+    }
     try {
       final results = await Future.wait([
-        _dbHelper.getTeachers(),
-        _dbHelper.getAllStudents(),
-        _dbHelper.getActiveCourse(),
+        _dbHelper.getTeachers(forceRefresh: forceRefresh),
+        _dbHelper.getAllStudents(forceRefresh: forceRefresh),
+        _dbHelper.getActiveCourse(forceRefresh: forceRefresh),
       ]);
       final teachers = results[0] as List<Teacher>;
       final students = results[1] as List<Student>;
@@ -118,6 +120,7 @@ class _CirclesScreenState extends State<CirclesScreen> {
 
     return _allTeachers.where((t) {
       final matchTeacher = t.name.toLowerCase().contains(query) ||
+          t.circleName.toLowerCase().contains(query) ||
           t.phone.contains(query) ||
           t.ageRange.toLowerCase().contains(query);
 
@@ -183,7 +186,7 @@ class _CirclesScreenState extends State<CirclesScreen> {
                     ? const Center(child: CircularProgressIndicator(color: AppColors.primaryTeal))
                     : RefreshIndicator(
                         color: AppColors.primaryTeal,
-                        onRefresh: _loadData,
+                        onRefresh: () => _loadData(forceRefresh: true),
                         child: ListView(
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 80),
                           children: [
@@ -247,15 +250,15 @@ class _CirclesScreenState extends State<CirclesScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         backgroundColor: AppColors.primaryTeal,
-        icon: const Icon(Icons.person_add_rounded, color: Colors.white),
+        icon: const Icon(Icons.menu_book_rounded, color: Colors.white),
         label: Text(
-          'إضافة آنسة / حلقة',
+          'إضافة حلقة',
           style: GoogleFonts.cairo(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         onPressed: () {
           Navigator.push(
             context,
-            MaterialPageRoute(builder: (_) => const AddTeacherScreen()),
+            MaterialPageRoute(builder: (_) => const AddTeacherScreen(isCircleMode: true)),
           ).then((_) => _loadData());
         },
       ),

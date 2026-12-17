@@ -33,12 +33,19 @@ class _SelectCourseScreenState extends State<SelectCourseScreen> {
     _loadData();
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+  Future<void> _loadData({bool forceRefresh = false}) async {
+    if (forceRefresh || _courses.isEmpty) {
+      setState(() => _isLoading = true);
+    }
     try {
-      final courses = await _dbHelper.getCourses();
-      final students = await _dbHelper.getAllStudents();
-      final activeCourse = await _dbHelper.getActiveCourse();
+      final results = await Future.wait([
+        _dbHelper.getCourses(forceRefresh: forceRefresh),
+        _dbHelper.getAllStudents(forceRefresh: forceRefresh),
+        _dbHelper.getActiveCourse(forceRefresh: forceRefresh),
+      ]);
+      final courses = results[0] as List<Course>;
+      final students = results[1] as List<Student>;
+      final activeCourse = results[2] as Course?;
 
       if (mounted) {
         setState(() {
@@ -128,6 +135,7 @@ class _SelectCourseScreenState extends State<SelectCourseScreen> {
               ),
               onPressed: () async {
                 Navigator.pop(ctx);
+                _dbHelper.clearCache();
                 await FirebaseAuth.instance.signOut();
                 if (mounted) {
                   Navigator.pushReplacement(
@@ -287,7 +295,7 @@ class _SelectCourseScreenState extends State<SelectCourseScreen> {
   Widget _buildCoursesList() {
     return RefreshIndicator(
       color: AppColors.primaryTeal,
-      onRefresh: _loadData,
+      onRefresh: () => _loadData(forceRefresh: true),
       child: ListView.builder(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
         itemCount: _courses.length,
